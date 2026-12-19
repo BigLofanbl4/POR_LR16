@@ -1,0 +1,38 @@
+name: Laboratory 16 SITL
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  simulation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - name: Test controller
+        run: python3 -m unittest -v test_route
+      - name: Build Webots image
+        run: docker build -t lab16 .
+      - name: Run Webots
+        shell: bash
+        run: |
+          set -euo pipefail
+          for i in 1 2 3; do
+            echo "Run $i"
+            dir="$PWD/results/$i"
+            mkdir -p "$dir"
+            timeout -k 10s 180s docker run --rm --init \
+              -v "$dir:/results" lab16 2>&1 | tee "$dir/webots.log"
+            test -s "$dir/metrics.json"
+          done
+      - name: Metrics
+        run: python3 summarize.py
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: sitl-results
+          path: results/
+          if-no-files-found: warn
